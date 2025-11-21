@@ -1,0 +1,178 @@
+// Prisma schema for booking system (SQLite compatible)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ========================================
+// User Management
+// ========================================
+
+model User {
+  id            String      @id @default(cuid())
+  email         String      @unique
+  password      String?     // Nullable for customers (no login)
+  firstName     String
+  lastName      String
+  phone         String
+  role          String      @default("CUSTOMER") // CUSTOMER, SUBCONTRACTOR, SUPER_USER, ADMIN
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  // Relations
+  staff         Staff?      // One-to-one for staff members
+  appointments  Appointment[] @relation("CustomerAppointments")
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+// ========================================
+// Staff & Location Management
+// ========================================
+
+model Location {
+  id          String      @id @default(cuid())
+  name        String
+  address     String
+  city        String
+  state       String
+  zipCode     String
+  phone       String?
+  email       String?
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // Relations
+  staff       Staff[]
+  appointments Appointment[]
+
+  @@map("locations")
+}
+
+model Staff {
+  id            String      @id @default(cuid())
+  userId        String      @unique
+  locationId    String
+  specialties   String      // Comma-separated skills/services they can perform
+  isAvailable   Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  // Relations
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  location      Location    @relation(fields: [locationId], references: [id])
+  assignedAppointments Appointment[] @relation("AssignedStaff")
+
+  @@map("staff")
+}
+
+// ========================================
+// Service Management
+// ========================================
+
+model Service {
+  id            String      @id @default(cuid())
+  name          String
+  description   String
+  duration      Int         // Duration in minutes
+  price         Float       // Price in dollars
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  // Relations
+  appointments  Appointment[]
+
+  @@map("services")
+}
+
+// ========================================
+// Appointment Management
+// ========================================
+
+model Appointment {
+  id                  String              @id @default(cuid())
+  appointmentNumber   String              @unique // e.g., APT-20251115-0001
+
+  // Customer information
+  customerId          String
+  customerAddress     String
+  customerCity        String
+  customerState       String
+  customerZipCode     String
+  customerNotes       String?
+
+  // Service details
+  serviceId           String
+  locationId          String
+  scheduledDate       DateTime
+  scheduledTime       String              // Format: "HH:mm"
+  duration            Int                 // Duration in minutes
+
+  // Assignment
+  assignedStaffId     String?
+
+  // Status tracking - PENDING, APPROVED, CONFIRMED, DECLINED, REJECTED, COMPLETED, CANCELLED
+  status              String              @default("PENDING")
+  declineReason       String?             // Reason for decline/rejection
+
+  // Timestamps
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  approvedAt          DateTime?
+  confirmedAt         DateTime?
+  completedAt         DateTime?
+
+  // Relations
+  customer            User                @relation("CustomerAppointments", fields: [customerId], references: [id])
+  service             Service             @relation(fields: [serviceId], references: [id])
+  location            Location            @relation(fields: [locationId], references: [id])
+  assignedStaff       Staff?              @relation("AssignedStaff", fields: [assignedStaffId], references: [id])
+  auditLogs           AuditLog[]
+
+  @@map("appointments")
+}
+
+// ========================================
+// Audit & Logging
+// ========================================
+
+model AuditLog {
+  id            String        @id @default(cuid())
+  entityType    String        // e.g., "Appointment", "User", "Service"
+  entityId      String        // ID of the entity
+  action        String        // CREATED, UPDATED, DELETED, APPROVED, REJECTED, CONFIRMED, DECLINED, COMPLETED, CANCELLED
+  userId        String?       // User who performed the action
+  changes       String?       // JSON string of what changed
+  metadata      String?       // Additional context as JSON string
+  createdAt     DateTime      @default(now())
+
+  // Relations
+  user          User?         @relation(fields: [userId], references: [id])
+  appointment   Appointment?  @relation(fields: [entityId], references: [id])
+
+  @@map("audit_logs")
+}
+
+// ========================================
+// System Configuration
+// ========================================
+
+model SystemConfig {
+  id                      String    @id @default(cuid())
+  key                     String    @unique
+  value                   String
+  description             String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@map("system_config")
+}
